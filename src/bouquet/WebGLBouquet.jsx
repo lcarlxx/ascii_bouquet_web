@@ -401,10 +401,16 @@ export default function WebGLBouquet({
       renderer.setSize(w, h);
     };
     window.addEventListener("resize", handleResize);
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(handleResize)
+        : null;
+    if (resizeObserver) resizeObserver.observe(container);
 
     return () => {
       cancelAnimationFrame(animId);
       window.removeEventListener("resize", handleResize);
+      if (resizeObserver) resizeObserver.disconnect();
       if (webglCanvasRef && webglCanvasRef.current === renderer.domElement) {
         webglCanvasRef.current = null;
       }

@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Check, Code2, Loader2, RotateCcw } from "lucide-react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Camera, Check, Code2, Loader2, Maximize2, Minimize2, RotateCcw } from "lucide-react";
 import { buildScene, computeAsciiFrame, updateHearts } from "./engine";
 import { isSafeColor } from "./defaults";
 import SourceModal from "./SourceModal";
@@ -68,6 +68,7 @@ function paintFrame(ctx, frame, meta, bg) {
 }
 
 export default function BouquetView({ settings, onChangeSetting }) {
+  const cardRef = useRef(null);
   const containerRef = useRef(null);
   const preRef = useRef(null);
   const webglCanvasRef = useRef(null);
@@ -78,6 +79,10 @@ export default function BouquetView({ settings, onChangeSetting }) {
   const [hasCameraMoved, setHasCameraMoved] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
   const [shotSaved, setShotSaved] = useState(false);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [isFallbackFullscreen, setIsFallbackFullscreen] = useState(false);
+
+  const isFullscreen = isNativeFullscreen || isFallbackFullscreen;
 
   // Live refs so the animation loop never restarts when a slider moves
   const settingsRef = useRef(settings);
@@ -85,6 +90,8 @@ export default function BouquetView({ settings, onChangeSetting }) {
   const sceneRef = useRef(null);
   const pausedRef = useRef(quitHeartActive);
   pausedRef.current = quitHeartActive;
+  const fullscreenRef = useRef(isFullscreen);
+  fullscreenRef.current = isFullscreen;
 
   // Camera manual drag/zoom state kept in ref for 120fps responsiveness
   const cameraOffsetRef = useRef({ azimuth: 0, elevation: 0, zoom: 0 });
@@ -193,6 +200,71 @@ export default function BouquetView({ settings, onChangeSetting }) {
     setHasCameraMoved(true);
   };
 
+  // Keep fullscreen state in sync when the user exits via Esc or browser controls
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      const active = fsEl === cardRef.current;
+      setIsNativeFullscreen(active);
+      if (active) setIsFallbackFullscreen(false);
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", onFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      document.removeEventListener("webkitfullscreenchange", onFullscreenChange);
+    };
+  }, []);
+
+  // CSS-fullscreen fallback (e.g. iOS Safari) supports Esc and locks page scroll
+  useEffect(() => {
+    if (!isFallbackFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && !sourceOpen) {
+        setIsFallbackFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isFallbackFullscreen, sourceOpen]);
+
+  const toggleFullscreen = useCallback(async () => {
+    const card = cardRef.current;
+    if (!card) return;
+
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl || isFallbackFullscreen) {
+      if (fsEl) {
+        const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exitFs) {
+          try {
+            await exitFs.call(document);
+          } catch {
+            /* noop */
+          }
+        }
+      }
+      setIsFallbackFullscreen(false);
+      return;
+    }
+
+    const requestFs = card.requestFullscreen || card.webkitRequestFullscreen;
+    if (requestFs && document.fullscreenEnabled !== false) {
+      try {
+        await requestFs.call(card);
+        return;
+      } catch {
+        // Fall through to CSS fullscreen if native fullscreen is blocked
+      }
+    }
+    setIsFallbackFullscreen(true);
+  }, [isFallbackFullscreen]);
+
   // React registers wheel listeners as passive, so bind this one natively.
   useEffect(() => {
     const el = containerRef.current;
@@ -232,12 +304,20 @@ export default function BouquetView({ settings, onChangeSetting }) {
       const width = container.clientWidth || 360;
       const height = container.clientHeight || 460;
 
-      // Choose crisp character grid sizing responsive to mobile (390px) & desktop
-      const fontSize = width < 440 ? 9.5 : width < 640 ? 11 : 12;
+      // Choose crisp character grid sizing responsive to mobile (390px), desktop, and fullscreen
+      const baseFontSize = width < 440 ? 9.5 : width < 640 ? 11 : 12;
+      const fontSize = fullscreenRef.current
+        ? Math.max(
+            baseFontSize,
+            Math.min(22, Math.round(Math.min(width / 65, height / 56)))
+          )
+        : baseFontSize;
       const charW = fontSize * 0.6;
       const charH = fontSize * 1.16;
-      const cols = Math.max(44, Math.min(130, Math.floor((width - 16) / charW)));
-      const rows = Math.max(26, Math.min(64, Math.floor((height - 16) / charH)));
+      const maxCols = fullscreenRef.current ? 180 : 130;
+      const maxRows = fullscreenRef.current ? 72 : 64;
+      const cols = Math.max(44, Math.min(maxCols, Math.floor((width - 16) / charW)));
+      const rows = Math.max(26, Math.min(maxRows, Math.floor((height - 16) / charH)));
 
       updateHearts(hearts, dt, settings);
       const frame = computeAsciiFrame(
@@ -375,11 +455,18 @@ export default function BouquetView({ settings, onChangeSetting }) {
   return (
     <div id="bouquet-view" className="relative w-full">
       <div
-        className="relative overflow-hidden rounded-xl border border-white/10 shadow-[0_20px_50px_-28px_rgba(8,19,31,0.55)]"
+        ref={cardRef}
+        className={
+          isFallbackFullscreen
+            ? "fixed inset-0 z-50 flex flex-col overflow-hidden rounded-none border-0"
+            : isNativeFullscreen
+            ? "relative flex h-full w-full flex-col overflow-hidden rounded-none border-0"
+            : "relative overflow-hidden rounded-xl border border-white/10 shadow-[0_20px_50px_-28px_rgba(8,19,31,0.55)]"
+        }
         style={{ backgroundColor: frameBg }}
       >
         {/* Top bar: the script it came from, the quit-heart easter egg, the renderer */}
-        <div className="flex h-11 items-center justify-between gap-3 border-b border-white/10 px-3 sm:px-4">
+        <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-3 sm:px-4">
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -451,13 +538,30 @@ export default function BouquetView({ settings, onChangeSetting }) {
                 <Camera className="h-3.5 w-3.5" strokeWidth={1.5} />
               )}
             </button>
+
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              title={isFullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"}
+              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              aria-pressed={isFullscreen}
+              className="rounded-md p-1.5 text-white/40 transition-colors duration-150 hover:bg-white/5 hover:text-white"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              )}
+            </button>
           </div>
         </div>
 
         {/* Main Viewport */}
         <div
           ref={containerRef}
-          className="relative flex h-[360px] w-full cursor-grab items-center justify-center overflow-hidden touch-none active:cursor-grabbing sm:h-[510px]"
+          className={`relative flex w-full cursor-grab items-center justify-center overflow-hidden touch-none active:cursor-grabbing ${
+            isFullscreen ? "min-h-0 flex-1" : "h-[360px] sm:h-[510px]"
+          }`}
         >
           {quitHeartActive ? (
             <div
@@ -525,11 +629,10 @@ export default function BouquetView({ settings, onChangeSetting }) {
             </>
           )}
         </div>
+        {sourceOpen && (
+          <SourceModal settings={settings} onClose={() => setSourceOpen(false)} />
+        )}
       </div>
-
-      {sourceOpen && (
-        <SourceModal settings={settings} onClose={() => setSourceOpen(false)} />
-      )}
     </div>
   );
 }
