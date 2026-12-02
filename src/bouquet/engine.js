@@ -423,7 +423,9 @@ export function computeAsciiFrame(scene, t, cols, rows, hearts, settings, camera
   const scale = Math.max(1.0, Math.min((viewRows - 2) / 1.45, (cols - 2) / 2.7));
   const sxScale = scale * 2.0;
   const cx = cols / 2;
-  const cy = 1 + 0.78 * scale;
+  // Center the bouquet's vertical span ([+0.78, -0.67] around PIVOT_Y) in viewRows
+  // even on tall/portrait mobile viewports where width constrains the scale.
+  const cy = viewRows / 2 + 0.055 * scale;
 
   const ang = t * (settings.spinSpeed ?? 0.45) + (cameraOffset.azimuth || 0);
   const ca = Math.cos(ang);

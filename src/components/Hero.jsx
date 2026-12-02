@@ -16,12 +16,12 @@ export default function Hero({
 }) {
   return (
     <section className={`mx-auto max-w-[1200px] px-6 sm:px-8`}>
-      <div className="grid min-h-[calc(100vh-57px)] items-center gap-12 py-14 lg:grid-cols-12 lg:gap-16 lg:py-20">
+      <div className="grid min-h-[calc(100vh-57px)] grid-cols-1 items-center gap-12 py-14 lg:grid-cols-12 lg:gap-16 lg:py-20">
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: EASE }}
-          className="lg:col-span-5"
+          className="min-w-0 lg:col-span-5"
         >
           <h1
             className={`font-serif text-[44px] font-normal leading-[1.02] tracking-[-0.02em] sm:text-[56px] lg:text-[64px] ${theme.heading}`}
@@ -67,7 +67,7 @@ export default function Hero({
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.06, ease: EASE }}
-          className="lg:col-span-7"
+          className="min-w-0 lg:col-span-7"
         >
           <BouquetView settings={settings} onChangeSetting={onChangeSetting} />
         </motion.div>

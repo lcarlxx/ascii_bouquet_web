@@ -466,7 +466,7 @@ export default function BouquetView({ settings, onChangeSetting }) {
         style={{ backgroundColor: frameBg }}
       >
         {/* Top bar: the script it came from, the quit-heart easter egg, the renderer */}
-        <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-3 sm:px-4">
+        <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-2.5 sm:gap-3 sm:px-4">
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -605,6 +605,7 @@ export default function BouquetView({ settings, onChangeSetting }) {
                 ref={preRef}
                 aria-label="ASCII bouquet"
                 className="m-0 select-none whitespace-pre text-center font-mono font-medium"
+                style={{ fontVariantEmoji: "text" }}
               />
             </div>
           )}
